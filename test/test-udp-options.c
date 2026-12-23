@@ -111,6 +111,56 @@ TEST_IMPL(udp_options6) {
 }
 
 
+#ifndef _WIN32
+static void check_hops6(uv_udp_t* h) {
+  uv_os_fd_t fd;
+  socklen_t len;
+  int hops;
+
+  ASSERT_OK(uv_udp_set_ttl(h, 7));
+  ASSERT_OK(uv_udp_set_multicast_ttl(h, 8));
+  ASSERT_OK(uv_fileno((uv_handle_t*) h, &fd));
+
+  len = sizeof(hops);
+  ASSERT_OK(getsockopt(fd, IPPROTO_IPV6, IPV6_UNICAST_HOPS, &hops, &len));
+  ASSERT_EQ(7, hops);
+
+  len = sizeof(hops);
+  ASSERT_OK(getsockopt(fd, IPPROTO_IPV6, IPV6_MULTICAST_HOPS, &hops, &len));
+  ASSERT_EQ(8, hops);
+}
+
+
+TEST_IMPL(udp_options6_unbound) {
+  uv_loop_t* loop;
+  uv_udp_t h;
+  uv_udp_t h2;
+  int fd;
+
+  if (!can_ipv6())
+    RETURN_SKIP("IPv6 not supported");
+
+  loop = uv_default_loop();
+
+  ASSERT_OK(uv_udp_init_ex(loop, &h, AF_INET6));
+  check_hops6(&h);
+  uv_close((uv_handle_t*) &h, NULL);
+
+  fd = socket(AF_INET6, SOCK_DGRAM, 0);
+  ASSERT_GE(fd, 0);
+  ASSERT_OK(uv_udp_init(loop, &h2));
+  ASSERT_OK(uv_udp_open(&h2, fd));
+  check_hops6(&h2);
+  uv_close((uv_handle_t*) &h2, NULL);
+
+  ASSERT_OK(uv_run(loop, UV_RUN_DEFAULT));
+
+  MAKE_VALGRIND_HAPPY(loop);
+  return 0;
+}
+#endif
+
+
 TEST_IMPL(udp_no_autobind) {
   uv_loop_t* loop;
   uv_udp_t h;
